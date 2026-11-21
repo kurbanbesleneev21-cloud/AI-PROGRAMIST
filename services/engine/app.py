@@ -13,6 +13,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, ValidationError
+from .agents import AGENTS, plan_agents
 
 APP_TOKEN = os.getenv("TITAN_TOKEN", "")
 OLLAMA = os.getenv("OLLAMA_URL", "http://127.0.0.1:11434").rstrip("/")
@@ -112,6 +113,22 @@ async def audit(status: str, input_tokens: int | None, output_tokens: int | None
         raise HTTPException(503, "Не удалось записать операцию в PostgreSQL.") from error
 
 
+class AgentPlanRequest(BaseModel):
+    task: str = Field(min_length=1, max_length=2400)
+    max_specialists: int = Field(default=5, ge=1, le=11)
+
+
+@app.get("/api/agents", dependencies=[Depends(authorize)])
+async def list_agents():
+    return {"mode": "planning-only", "executionAvailable": False,
+            "agents": [{"id": agent.id, "name": agent.name, "scope": agent.scope} for agent in AGENTS]}
+
+
+@app.post("/api/agents/plan", dependencies=[Depends(authorize)])
+async def agent_plan(request: AgentPlanRequest):
+    return plan_agents(request.task, request.max_specialists)
+
+
 @app.get("/api/capabilities", dependencies=[Depends(authorize)])
 async def capabilities():
     """Machine-readable, truthful capability contract for the current engine."""
@@ -125,6 +142,7 @@ async def capabilities():
             "arbitraryCodeExecution": False,
             "operatingSystemTerminal": False,
             "multiAgentExecution": False,
+            "multiAgentPlanning": True,
             "githubWriteAccess": False,
             "androidBuild": False,
             "gameBuild": False,
