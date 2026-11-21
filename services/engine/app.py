@@ -112,6 +112,27 @@ async def audit(status: str, input_tokens: int | None, output_tokens: int | None
         raise HTTPException(503, "Не удалось записать операцию в PostgreSQL.") from error
 
 
+@app.get("/api/capabilities", dependencies=[Depends(authorize)])
+async def capabilities():
+    """Machine-readable, truthful capability contract for the current engine."""
+    return {
+        "engine": "titan-static-web-v1",
+        "projectTypes": ["static-html-css"],
+        "generation": {"provider": "ollama", "configuredModel": MODEL, "verifiedOnline": False},
+        "features": {
+            "templateBuilder": True,
+            "modelAdapter": True,
+            "arbitraryCodeExecution": False,
+            "operatingSystemTerminal": False,
+            "multiAgentExecution": False,
+            "githubWriteAccess": False,
+            "androidBuild": False,
+            "gameBuild": False,
+        },
+        "limits": {"files": list(PATHS), "maxFileCharacters": MAX_FILE, "maxRequestBytes": MAX_BODY},
+    }
+
+
 @app.get("/api/models", dependencies=[Depends(authorize)])
 async def models():
     available = await ollama("/api/tags")
