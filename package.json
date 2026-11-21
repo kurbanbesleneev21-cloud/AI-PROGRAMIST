@@ -10,7 +10,7 @@
     "dev": "vite apps/workbench",
     "build": "vite build apps/workbench",
     "preview": "vite preview apps/workbench",
-    "test": "node --test tests/workbench.test.mjs",
+    "test": "node --test tests/*.test.mjs",
     "test:browser": "playwright test"
   },
   "dependencies": {
