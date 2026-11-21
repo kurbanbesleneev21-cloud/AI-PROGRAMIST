@@ -10,9 +10,9 @@ from fastapi.testclient import TestClient
 class ApiSecurityContractTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.env = patch.dict(os.environ, {"TITAN_TOKEN": "test-token-only-0123456789abcdef", "DATABASE_URL": ""})
-        cls.env.start()
         cls.module = importlib.import_module("services.engine.app")
+        cls.env = patch.multiple(cls.module, APP_TOKEN="test-token-only-0123456789abcdef", DATABASE_URL="")
+        cls.env.start()
         cls.client = TestClient(cls.module.app)
         cls.headers = {"Authorization": "Bearer test-token-only-0123456789abcdef"}
 
