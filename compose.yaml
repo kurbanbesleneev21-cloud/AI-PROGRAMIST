@@ -1,0 +1,65 @@
+services:
+  engine:
+    build: .
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      TITAN_TOKEN: ${TITAN_TOKEN:?Set TITAN_TOKEN in .env}
+      TITAN_ORIGINS: ${TITAN_ORIGINS:-}
+      OLLAMA_URL: http://ollama:11434
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5-coder:1.5b}
+      DATABASE_URL: postgres://titan:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/titan
+      PYTHONDONTWRITEBYTECODE: "1"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      ollama:
+        condition: service_started
+    networks: [private]
+    read_only: true
+    tmpfs: ["/tmp:size=32m,noexec,nosuid"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 384m
+    cpus: 1
+    pids_limit: 96
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: titan
+      POSTGRES_USER: titan
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - postgres:/var/lib/postgresql/data
+      - ./services/engine/init.sql:/docker-entrypoint-initdb.d/01-engine.sql:ro
+    networks: [private]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U titan -d titan"]
+      interval: 3s
+      timeout: 3s
+      retries: 12
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+    cpus: 1
+    pids_limit: 128
+  ollama:
+    image: ollama/ollama:0.40.17
+    environment:
+      OLLAMA_NUM_PARALLEL: "1"
+      OLLAMA_MAX_LOADED_MODELS: "1"
+      OLLAMA_NO_CLOUD: "1"
+    volumes:
+      - ollama:/root/.ollama
+    networks: [private, model-download]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 4g
+    cpus: 4
+    pids_limit: 128
+networks:
+  private:
+    internal: true
+  model-download:
+volumes:
+  postgres:
+  ollama:
