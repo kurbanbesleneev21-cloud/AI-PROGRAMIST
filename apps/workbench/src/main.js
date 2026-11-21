@@ -3,6 +3,7 @@ import { createIcons, Activity, Archive, ArrowDownToLine, ArrowRight, Bot, Boxes
 import { zipSync, strToU8 } from 'fflate';
 import { builders, buildTemplate, defaultTask, paths, preview, starter } from './engine.js';
 import { engineRequest } from './settings.js';
+import { agentRoles, planAgents } from './agents.js';
 
 const icons = { Activity, Archive, ArrowDownToLine, ArrowRight, Bot, Boxes, Check, ChevronDown, ChevronRight, CircleAlert, CircleCheck, CircleDot, Code2, Command, Cpu, Database, Eye, FileCode2, FileText, FlaskConical, Folder, FolderOpen, GitCompare, GitFork, Layers3, LayoutDashboard, PanelLeft, Play, Plus, RotateCcw, Save, Settings, SquareTerminal, Workflow, X };
 const icon = name => '<i data-lucide="' + name + '" aria-hidden="true"></i>';
@@ -25,6 +26,8 @@ let tab = 'editor';
 let file = paths[0];
 let bottom = 'terminal';
 let task = defaultTask;
+let agentTask = '';
+let agentPlan = null;
 let builder = 'template';
 let connection = { url: data.api || '/api', token: '' };
 let online = '';
@@ -136,7 +139,9 @@ function pageContent() {
   let content = '';
   if (section === 'Dashboard') content = '<div class="metrics"><article><span>Проекты</span><strong>' + data.projects.length + '</strong></article><article><span>Запуски</span><strong>' + data.projects.reduce((total, item) => total + item.runs.length, 0) + '</strong></article><article><span>Активные задачи</span><strong>' + (running ? 1 : 0) + '</strong></article></div><h2>Последние операции · ' + esc(project.name) + '</h2>' + reports();
   if (section === 'Projects') content = '<div class="card-grid">' + data.projects.map(item => '<button type="button" class="detail-card project-card" data-open="' + item.id + '" ' + (running ? 'disabled' : '') + '><span class="project-mark">' + icon('Boxes') + '</span><strong>' + esc(item.name) + '</strong><small>HTML / CSS · ' + Object.keys(item.files).length + ' файла</small>' + icon('ArrowRight') + '</button>').join('') + '</div>';
-  if (section === 'AI Agents') content = '<div class="detail-card"><span class="project-mark">' + icon('Bot') + '</span><h2>Web Agent</h2><p>Принимает задание, записывает HTML и CSS, запускает проверки и сохраняет отчёт.</p>' + button('workspace', 'Открыть рабочую область', 'ArrowRight') + '</div><h2>История запусков</h2>' + reports();
+  if (section === 'AI Agents') content = '<div class="detail-card"><span class="project-mark">' + icon('Workflow') + '</span><h2>Команда TITAN · 12 ролей</h2><p>Локальный планировщик работает без сервера. Он распределяет задачи, но не запускает агентов и не изменяет файлы.</p><form id="agent-plan-form"><label for="agent-task">Задача для команды</label><textarea id="agent-task" maxlength="2400" required placeholder="Например: создай сайт с API, базой данных и тестами">' + esc(agentTask) + '</textarea><button type="submit" class="primary">' + icon('Workflow') + 'Составить план</button></form></div>' +
+    '<div class="card-grid">' + agentRoles.map(role => '<article class="detail-card"><strong>' + esc(role.name) + '</strong><p>' + esc(role.scope) + '</p><small>Роль планирования · выполнение не подключено</small></article>').join('') + '</div>' +
+    (agentPlan ? '<div class="detail-card"><h2>План команды</h2><p>Статус: только планирование · исполнитель не подключён</p>' + agentPlan.steps.map(step => '<p><strong>' + esc(step.agent) + '</strong> · ' + esc(step.action) + ' · ' + esc(step.status) + '</p>').join('') + '</div>' : '');
   if (section === 'Model Hub') content = '<div class="card-grid">' + Object.entries(builders).map(([key, value]) => '<article class="detail-card"><span class="project-mark">' + icon(key === 'ollama' ? 'Cpu' : 'Code2') + '</span><h2>' + esc(value.label) + '</h2><p>' + esc(value.detail) + '</p>' + (key === 'ollama' ? '<p class="model-health">' + esc(online ? 'Доступна модель ' + online : 'Требуется подключение в Settings') + '</p>' : '') + button('model-' + key, 'Выбрать', 'ArrowRight', 'secondary', running ? 'disabled' : '') + '</article>').join('') + '</div>';
   if (section === 'Deployments') content = '<div class="detail-card"><span class="project-mark">' + icon('Archive') + '</span><h2>Пакет публикации</h2><p>Скачайте ZIP с исходниками выбранного веб-проекта. Статус публикации настраивается отдельно у хостинга.</p>' + button('export', 'Скачать ZIP', 'ArrowDownToLine', 'secondary', !count() ? 'disabled' : '') + '</div>';
   if (section === 'Testing') content = '<div class="subactions">' + button('test', 'Запустить тесты', 'Play', 'primary', running || !count() ? 'disabled' : '') + '</div>' + checksMarkup(latestChecks());
@@ -373,6 +378,7 @@ app.addEventListener('click', event => {
 });
 app.addEventListener('input', event => {
   if (event.target.id === 'brief') task = event.target.value;
+  if (event.target.id === 'agent-task') agentTask = event.target.value;
 });
 app.addEventListener('change', event => {
   if (event.target.id === 'builder') { builder = event.target.value; render(); }
@@ -380,6 +386,10 @@ app.addEventListener('change', event => {
 app.addEventListener('submit', async event => {
   event.preventDefault();
   if (event.target.id === 'task-form') { void runAgent(); return; }
+  if (event.target.id === 'agent-plan-form') {
+    try { agentPlan = planAgents(agentTask); } catch (error) { agentPlan = { steps: [{ agent: 'master', action: error.message, status: 'blocked' }] }; }
+    render(); return;
+  }
   if (event.target.id === 'project-form') {
     const name = app.querySelector('#project-name').value.trim();
     if (!name || running) return;
