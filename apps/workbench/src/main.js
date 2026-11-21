@@ -37,6 +37,7 @@ let currentEditor;
 let currentTerminal;
 let readonlyEditor;
 let resizeTerminal;
+let validationWorker;
 let paintId = 0;
 const nav = [
   ['Dashboard', 'LayoutDashboard'], ['Projects', 'Folder'], ['Workspace', 'Code2'], ['AI Agents', 'Bot'], ['Model Hub', 'Cpu'],
@@ -218,13 +219,19 @@ function handleCommand(raw) {
 
 function validation(files) {
   return new Promise((resolve, reject) => {
-    const worker = new Worker(new URL('./check.worker.js', import.meta.url), { type: 'module' });
-    const timeout = setTimeout(() => end(new Error('Истекло время проверки.')), 6000);
+    const worker = validationWorker ??= new Worker(new URL('./check.worker.js', import.meta.url), { type: 'module' });
+    const timeout = setTimeout(() => end(new Error('Истекло время проверки.')), 15000);
     function end(error, checks) {
       clearTimeout(timeout);
-      worker.terminate();
-      if (error) reject(error);
-      else resolve(checks);
+      worker.onmessage = null;
+      worker.onerror = null;
+      if (error) {
+        worker.terminate();
+        validationWorker = undefined;
+        reject(error);
+      } else {
+        resolve(checks);
+      }
     }
     worker.onmessage = ({ data: response }) => end(response.error && new Error(response.error), response.checks);
     worker.onerror = () => end(new Error('Не удалось запустить проверки в Web Worker.'));

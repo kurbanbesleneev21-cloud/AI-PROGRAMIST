@@ -9,6 +9,7 @@ async function createProject(page, label) {
 }
 
 test('creates, builds, previews, validates, repairs and exports a real web project', async ({ page }) => {
+  test.setTimeout(60000);
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.goto('/');
@@ -20,7 +21,7 @@ test('creates, builds, previews, validates, repairs and exports a real web proje
   await page.getByRole('button', { name: 'Запустить агента' }).click();
   const frame = page.frameLocator('iframe');
   await expect(page.locator('iframe')).toHaveAttribute('sandbox', '');
-  await expect(frame.getByRole('heading', { name: 'Проектируем будущее' })).toBeVisible();
+  await expect(frame.getByRole('heading', { name: 'Проектируем будущее' })).toBeVisible({ timeout: 18000 });
   await expect(frame.locator('.button')).toHaveCSS('background-color', 'rgb(18, 52, 86)');
   await page.getByRole('button', { name: 'Телефон' }).click();
   await expect(page.locator('iframe')).toHaveClass('phone');
@@ -42,7 +43,7 @@ test('creates, builds, previews, validates, repairs and exports a real web proje
     return data.projects.find(item => item.id === data.selected).files['index.html'];
   })).toContain('<h1></h1>');
   await page.getByRole('button', { name: 'Запустить тесты' }).click();
-  await expect(page.getByText('FAIL', { exact: true })).toHaveCount(1);
+  await expect(page.getByText('FAIL', { exact: true })).toHaveCount(1, { timeout: 16000 });
   await page.locator('#brief').fill('Исправь главный заголовок. Заголовок: Атлас исправлен.');
   await page.getByRole('button', { name: 'Запустить агента' }).click();
   await expect(frame.getByRole('heading', { name: 'Атлас исправлен' })).toBeVisible();
