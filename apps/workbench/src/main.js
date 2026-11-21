@@ -289,7 +289,13 @@ function writeFiles(next, reason) {
 async function runAgent() {
   if (running || !task.trim()) return;
   const prompt = task.trim();
-  const chosen = builder;
+  // On static Vercel deployments Ollama is not available without a separate API.
+  // Keep the user productive with the offline builder instead of failing.
+  const chosen = builder === 'ollama' && !connection.token ? 'template' : builder;
+  if (chosen !== builder) {
+    builder = 'template';
+    transient.push({ time: now(), message: 'Ollama не подключена. Переключено на бесплатный Web Builder: создаётся HTML/CSS-проект по шаблону.' });
+  }
   const plan = ['Изучить задачу и исходники', 'Подготовить HTML и CSS', 'Записать и проверить файлы'];
   beginRun(chosen === 'template' ? 'Web Builder · шаблон' : 'Web Agent · Ollama', plan);
   try {
