@@ -46,6 +46,19 @@ class ApiSecurityContractTests(unittest.TestCase):
             self.assertEqual(response.status_code, 422)
             model.assert_not_awaited()
 
+    def test_capability_contract_never_claims_unsupported_features(self):
+        response = self.client.get("/api/capabilities", headers=self.headers)
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertEqual(body["projectTypes"], ["static-html-css"])
+        self.assertFalse(body["features"]["arbitraryCodeExecution"])
+        self.assertFalse(body["features"]["multiAgentExecution"])
+        self.assertFalse(body["generation"]["verifiedOnline"])
+        self.assertNotIn("test-token-only", str(body))
+
+    def test_capability_contract_requires_authorization(self):
+        self.assertEqual(self.client.get("/api/capabilities").status_code, 401)
+
     def test_available_model_list(self):
         with patch.object(self.module, "ollama", new_callable=AsyncMock) as model:
             model.return_value = {"models": [{"name": self.module.MODEL}]}
