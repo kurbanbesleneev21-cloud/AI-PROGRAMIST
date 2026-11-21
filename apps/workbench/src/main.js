@@ -29,7 +29,7 @@ let bottom = 'terminal';
 let task = defaultTask;
 let agentTask = '';
 let agentPlan = null;
-let builder = 'template';
+let builder = 'cloud';
 let connection = { url: data.api || '/api', token: '' };
 let online = '';
 let drawer = false;
@@ -128,7 +128,7 @@ function agentPanel() {
     '<div class="executor"><span>' + icon('Bot') + '</span><div><strong>Web Agent</strong><small>' + esc(builders[builder].summary) + '</small></div></div></div>' +
     '<div class="agent-section plan"><div class="agent-label"><span>ПЛАН ВЫПОЛНЕНИЯ</span>' + icon('CircleDot') + '</div>' +
     '<ol>' + phases.map((phase, index) => '<li class="' + (active && index < active.progress ? 'complete' : '') + '"><span>' + (active && index < active.progress ? icon('Check') : String(index + 1).padStart(2, '0')) + '</span>' + esc(phase) + '</li>').join('') + '</ol></div>' +
-    '<form id="task-form" class="task-form"><label for="brief">ЗАДАЧА АГЕНТУ</label><textarea required maxlength="2400" id="brief" placeholder="Опишите веб-проект…" ' + (running ? 'disabled' : '') + '>' + esc(task) + '</textarea><label class="sr-only" for="builder">Исполнитель</label><select id="builder" ' + (running ? 'disabled' : '') + '><option value="template">Web Builder · шаблон</option><option value="ollama" ' + (builder === 'ollama' ? 'selected' : '') + '>Ollama · Qwen Coder</option></select>' +
+    '<form id="task-form" class="task-form"><label for="brief">ЗАДАЧА АГЕНТУ</label><textarea required maxlength="2400" id="brief" placeholder="Опишите веб-проект…" ' + (running ? 'disabled' : '') + '>' + esc(task) + '</textarea><label class="sr-only" for="builder">Исполнитель</label><select id="builder" ' + (running ? 'disabled' : '') + '><option value="template">Web Builder · шаблон</option><option value="cloud" ' + (builder === 'cloud' ? 'selected' : '') + '>NEURO CORE · бесплатные модели</option><option value="ollama" ' + (builder === 'ollama' ? 'selected' : '') + '>Ollama · Qwen Coder</option></select>' +
     '<button type="submit" class="primary run-button" ' + (running ? 'disabled' : '') + '>' + icon('Play') + (running ? 'Выполняется…' : 'Запустить агента') + icon('ArrowRight') + '</button></form></div></aside>';
 }
 function reports() {
@@ -286,31 +286,38 @@ function writeFiles(next, reason) {
   if (!Object.hasOwn(next, file)) file = paths[0];
   save();
 }
+async function cloudGenerate(payload) {
+  const response = await fetch('/api/generate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload), signal: AbortSignal.timeout(110000) });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.detail || 'Облачная модель недоступна.');
+  return data;
+}
 async function runAgent() {
   if (running || !task.trim()) return;
   const prompt = task.trim();
   // On static Vercel deployments Ollama is not available without a separate API.
   // Keep the user productive with the offline builder instead of failing.
-  const chosen = builder === 'ollama' && !connection.token ? 'template' : builder;
+  const chosen = builder === 'ollama' && !connection.token ? 'cloud' : builder;
   if (chosen !== builder) {
-    builder = 'template';
-    transient.push({ time: now(), message: 'Ollama не подключена. Переключено на бесплатный Web Builder: создаётся HTML/CSS-проект по шаблону.' });
+    builder = 'cloud';
+    transient.push({ time: now(), message: 'Ollama не подключена. Переключено на облачные модели NEURO CORE.' });
   }
   const plan = ['Изучить задачу и исходники', 'Подготовить HTML и CSS', 'Записать и проверить файлы'];
   beginRun(chosen === 'template' ? 'Web Builder · шаблон' : 'Web Agent · Ollama', plan);
   try {
     let candidate;
     let report = [];
-    const attempts = chosen === 'ollama' ? 2 : 1;
+    const attempts = chosen === 'ollama' || chosen === 'cloud' ? 2 : 1;
     for (let number = 1; number <= attempts; number++) {
       if (chosen === 'template') {
         log('Прочитаны поля задачи и применён веб-шаблон');
         candidate = buildTemplate(project.name, prompt, count() ? project.files : null);
       } else {
-        if (!connection.token) throw new Error('Откройте Settings и подключите сервер TITAN Engine.');
+        if (chosen === 'ollama' && !connection.token) throw new Error('Откройте Settings и подключите сервер TITAN Engine.');
         log('Запрошена генерация у Ollama · попытка ' + number);
         render();
-        const response = await engineRequest(connection, '/generate', { name: project.name, task: prompt, files: candidate ?? project.files, diagnostics: report.filter(check => !check.ok).map(check => check.name + ': ' + check.detail) }, AbortSignal.timeout(95000));
+        const payload = { name: project.name, task: prompt, files: candidate ?? project.files, diagnostics: report.filter(check => !check.ok).map(check => check.name + ': ' + check.detail) };
+        const response = chosen === 'cloud' ? await cloudGenerate(payload) : await engineRequest(connection, '/generate', payload, AbortSignal.timeout(95000));
         candidate = Object.fromEntries(paths.filter(path => typeof response.files?.[path] === 'string').map(path => [path, response.files[path]]));
         if (!candidate['index.html'] || !candidate['styles.css']) throw new Error('Модель не вернула оба исходных файла.');
         live.plan = response.plan?.slice(0, 5) ?? plan;
