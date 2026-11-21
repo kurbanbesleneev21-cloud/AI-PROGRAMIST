@@ -13,7 +13,7 @@ export function openTerminal(host, events, commandHandler) {
     terminal.resize(Math.max(24, Math.floor((host.clientWidth - 24) / 7.4)), Math.max(3, Math.floor((host.clientHeight - 22) / 15)));
   });
   observer.observe(host);
-  terminal.writeln('TITAN Workbench · введите help');
+  terminal.writeln('Команды проекта · введите help');
   for (const event of events.slice(-30)) terminal.writeln('[' + escapeControl(event.time) + '] ' + escapeControl(event.message));
   const prompt = () => terminal.write('\x1b[38;5;147mtitan\x1b[0m › ');
   let current = '';
@@ -34,3 +34,4 @@ export function openTerminal(host, events, commandHandler) {
   });
   return { terminal, observer };
 }
+

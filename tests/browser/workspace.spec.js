@@ -71,3 +71,34 @@ test('mobile workspace fits viewport and navigation works', async ({ page }) => 
   await page.getByRole('button', { name: 'Projects', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Projects', exact: true })).toBeVisible();
 });
+
+
+test('edits and exports nested files without losing them during website generation', async ({ page }) => {
+  await page.goto('/');
+  await createProject(page, 'Nested workspace');
+  await page.getByRole('button', { name: 'Добавить файл' }).click();
+  const path = page.getByLabel('Путь к файлу');
+  await path.fill('../secrets.py');
+  await page.getByRole('button', { name: 'Создать файл' }).click();
+  await expect(page.locator('#file-error')).toContainText('относительный путь');
+  await path.fill('src/app.py');
+  await page.getByRole('button', { name: 'Создать файл' }).click();
+  await expect(page.locator('.file-tabs button.active')).toHaveText('src/app.py');
+  await page.locator('.monaco-editor .view-lines').click({ position: { x: 5, y: 5 } });
+  const source = 'print("hello titan")';
+  await page.keyboard.insertText(source);
+  await expect.poll(() => page.evaluate(() => {
+    const data = JSON.parse(localStorage.getItem('titan-engine-workbench-v1'));
+    return data.projects.find(item => item.id === data.selected).files['src/app.py'];
+  })).toBe(source);
+  await page.locator('#brief').fill('Создай сайт. Заголовок: Nested workspace.');
+  await page.getByRole('button', { name: 'Запустить агента' }).click();
+  await expect(page.frameLocator('iframe').getByRole('heading', { name: 'Nested workspace', exact: true })).toBeVisible();
+  const pending = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Экспорт' }).click();
+  const files = unzipSync(new Uint8Array(await readFile(await (await pending).path())));
+  expect(strFromU8(files['src/app.py'])).toBe(source);
+  expect(strFromU8(files['index.html'])).toContain('<h1>Nested workspace</h1>');
+  await page.reload();
+  await expect(page.locator('.explorer [data-file="src/app.py"]')).toBeVisible();
+});

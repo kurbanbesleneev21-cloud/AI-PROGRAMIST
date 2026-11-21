@@ -5,6 +5,7 @@ import { builders, buildTemplate, defaultTask, paths, preview, starter } from '.
 import { cloudRequest, engineRequest } from './settings.js';
 import { agentRoles, planAgents } from './agents.js';
 import { codingRuntimes } from './runtimes.js';
+import { addProjectFile, fileLanguage, projectPaths } from './project-files.js';
 
 const icons = { Activity, Archive, ArrowDownToLine, ArrowRight, Bot, Boxes, Check, ChevronDown, ChevronRight, CircleAlert, CircleCheck, CircleDot, Code2, Command, Cpu, Database, Eye, FileCode2, FileText, FlaskConical, Folder, FolderOpen, GitCompare, GitFork, Layers3, LayoutDashboard, PanelLeft, Play, Plus, RotateCcw, Save, Settings, SquareTerminal, Workflow, X };
 const icon = name => '<i data-lucide="' + name + '" aria-hidden="true"></i>';
@@ -24,7 +25,7 @@ const data = load();
 let project = data.projects.find(item => item.id === data.selected) ?? data.projects[0];
 let section = 'Workspace';
 let tab = 'editor';
-let file = paths[0];
+let file = projectPaths(project.files)[0] ?? paths[0];
 let bottom = 'terminal';
 let task = defaultTask;
 let agentTask = '';
@@ -89,12 +90,13 @@ function topbar() {
 }
 function workspaceHeader() {
   return '<div class="workspace-heading"><div class="project-title"><span class="project-mark">' + icon('Boxes') + '</span><div><h1>' + esc(project.name) + '</h1><div class="project-meta"><span>Веб-проект</span><span class="separator"></span><span>' + count() + ' файла</span></div></div></div><div class="project-actions">' +
+    '<button type="button" class="secondary icon-button" data-action="new-file" aria-label="Добавить файл" title="Добавить файл" ' + (running ? 'disabled' : '') + '>' + icon('Plus') + '</button>' +
     button('test', 'Запустить тесты', 'Play', 'secondary', running || !count() ? 'disabled' : '') + '</div></div>';
 }
 function fileTree() {
   return '<aside class="explorer"><div class="explorer-title"><span>ПРОВОДНИК</span>' + icon('FolderOpen') + '</div><div class="root-folder">' + icon('ChevronDown') + icon('Folder') + '<span>' + esc(project.name) + '</span></div>' +
-    paths.filter(path => path in project.files).map(path => '<button type="button" class="file-row ' + (path === file ? 'selected' : '') + '" data-file="' + path + '"><span class="' + glyph(path) + '">' + icon(path.endsWith('md') ? 'FileText' : 'FileCode2') + '</span>' + path + '</button>').join('') +
-    (!count() ? '<p class="no-files">Файлы появятся после запуска агента.</p>' : '') + '</aside>';
+    projectPaths(project.files).map(path => '<button type="button" class="file-row ' + (path === file ? 'selected' : '') + '" data-file="' + esc(path) + '" title="' + esc(path) + '"><span class="' + glyph(path) + '">' + icon(path.endsWith('md') ? 'FileText' : 'FileCode2') + '</span><span class="file-name">' + esc(path) + '</span></button>').join('') +
+    (!count() ? '<p class="no-files">Запустите агента или добавьте файл вручную.</p>' : '') + '</aside>';
 }
 function toolTabs() {
   return '<div class="tools" aria-label="Режим просмотра">' + [
@@ -109,7 +111,7 @@ function editorPanel() {
   if (!count()) return blank('Code2', 'Рабочая область готова', 'Запустите агента, чтобы создать исходники веб-проекта.');
   if (tab === 'preview') return '<div class="preview-zone"><div class="preview-tools"><span>' + icon('Eye') + ' index.html</span><div>' + button('desktop', 'Десктоп', '', viewport === 'desktop' ? 'selected' : '') + button('phone', 'Телефон', '', viewport === 'phone' ? 'selected' : '') + '</div></div><iframe class="' + viewport + '" sandbox="" referrerpolicy="no-referrer" title="Предпросмотр проекта"></iframe></div>';
   if (tab === 'diff' && !project.snapshots.length) return blank('GitCompare', 'Изменений пока нет', 'После записи исходников здесь будет сравнение с предыдущей версией.');
-  return '<div class="file-tabs">' + paths.filter(path => path in project.files).map(path => '<button type="button" class="' + (path === file ? 'active' : '') + '" data-file="' + path + '"><span class="' + glyph(path) + '">' + icon(path.endsWith('md') ? 'FileText' : 'FileCode2') + '</span>' + path + '</button>').join('') + '</div><div id="editor" aria-label="Редактор кода"><textarea id="fallback-editor" spellcheck="false" aria-label="Исходный код">' + esc(project.files[file]) + '</textarea></div><div class="editor-status"><span>' + icon('GitFork') + ' workspace</span><span>' + esc(file.split('.').at(-1).toUpperCase()) + ' <b>UTF-8</b></span></div>';
+  return '<div class="file-tabs">' + projectPaths(project.files).map(path => '<button type="button" class="' + (path === file ? 'active' : '') + '" data-file="' + esc(path) + '"><span class="' + glyph(path) + '">' + icon(path.endsWith('md') ? 'FileText' : 'FileCode2') + '</span>' + esc(path) + '</button>').join('') + '</div><div id="editor" aria-label="Редактор кода"><textarea id="fallback-editor" spellcheck="false" aria-label="Исходный код">' + esc(project.files[file]) + '</textarea></div><div class="editor-status"><span>' + icon('GitFork') + ' workspace</span><span>' + esc(file.split('.').at(-1).toUpperCase()) + ' <b>UTF-8</b></span></div>';
 }
 function consolePanel() {
   const events = [...(runInfo()?.events ?? []), ...transient];
@@ -163,7 +165,9 @@ function render() {
   if (currentEditor) { currentEditor.dispose(); currentEditor = null; }
   if (readonlyEditor) { readonlyEditor(); readonlyEditor = null; }
   if (currentTerminal) { currentTerminal.dispose(); currentTerminal = null; }
-  app.innerHTML = '<div class="shell">' + side() + '<div class="surface">' + topbar() + pageContent() + '</div></div><dialog id="project-dialog"><form id="project-form"><div class="dialog-head"><h2>Новый веб-проект</h2><button type="button" class="icon-button" data-action="close" aria-label="Закрыть">' + icon('X') + '</button></div><label for="project-name">Название проекта</label><input id="project-name" placeholder="Например, Atlas Studio" required maxlength="64" autofocus><button type="submit" class="primary">' + icon('Plus') + 'Создать проект</button></form></dialog>';
+  app.innerHTML = '<div class="shell">' + side() + '<div class="surface">' + topbar() + pageContent() + '</div></div>' +
+    '<dialog id="project-dialog"><form id="project-form"><div class="dialog-head"><h2>Новый веб-проект</h2><button type="button" class="icon-button" data-action="close" aria-label="Закрыть">' + icon('X') + '</button></div><label for="project-name">Название проекта</label><input id="project-name" placeholder="Например, Atlas Studio" required maxlength="64" autofocus><button type="submit" class="primary">' + icon('Plus') + 'Создать проект</button></form></dialog>' +
+    '<dialog id="file-dialog"><form id="file-form"><div class="dialog-head"><h2>Новый файл</h2><button type="button" class="icon-button" data-action="close" aria-label="Закрыть">' + icon('X') + '</button></div><label for="file-name">Путь к файлу</label><input id="file-name" placeholder="Например, src/app.py" required maxlength="140" autofocus><button type="submit" class="primary">' + icon('Plus') + 'Создать файл</button><p id="file-error" class="run-error" role="alert"></p></form></dialog>';
   createIcons({ icons });
   const frame = app.querySelector('iframe');
   if (frame) frame.srcdoc = preview(project.files);
@@ -190,7 +194,7 @@ async function mountEditor(stamp) {
     const { monaco } = await import('./monaco.js');
     if (stamp !== paintId || document.activeElement === fallback) return;
     fallback.remove();
-    const language = { html: 'html', css: 'css', md: 'markdown' }[file.split('.').at(-1)];
+    const language = fileLanguage(file);
     const options = { theme: 'titan-dark', automaticLayout: true, minimap: { enabled: false }, fontSize: 13, fontFamily: '"SFMono-Regular", Consolas, monospace', lineHeight: 22, padding: { top: 14 }, scrollBeyondLastLine: false, renderLineHighlight: 'all', wordWrap: 'on', accessibilitySupport: 'auto', editContext: false, ariaLabel: 'Редактор исходного кода', readOnly: running, scrollbar: { verticalScrollbarSize: 8, horizontalScrollbarSize: 8 } };
     if (tab === 'diff') {
       currentEditor = monaco.editor.createDiffEditor(editorHost, { ...options, readOnly: true, renderSideBySide: false });
@@ -223,8 +227,11 @@ async function mountTerminal(stamp) {
 function handleCommand(raw) {
   const command = raw.trim().replace(/\s+/g, ' ');
   if (command === 'test') { queueMicrotask(() => void runTests()); return 'Запрос получен.'; }
-  if (command === 'ls') return Object.keys(project.files).join('\r\n') || 'Файлов пока нет.';
-  if (command.startsWith('cat ')) return (project.files[command.slice(4)] ?? 'Файл не найден.').replace(/\r?\n/g, '\r\n');
+  if (command === 'ls') return projectPaths(project.files).join('\r\n') || 'Файлов пока нет.';
+  if (command.startsWith('cat ')) {
+    const path = command.slice(4);
+    return projectPaths(project.files).includes(path) ? project.files[path].replace(/\r?\n/g, '\r\n') : 'Файл не найден.';
+  }
   if (command === 'status') return runInfo() ? runInfo().kind + ' · ' + (runInfo().failed ? 'ошибка' : running ? 'в работе' : 'завершено') : 'Запусков пока нет.';
   return 'Команды: help, ls, cat <файл>, status, test, clear';
 }
@@ -288,7 +295,7 @@ function writeFiles(next, reason) {
   project.files = next;
   project.revision = (project.revision ?? 0) + 1;
   project.updated = Date.now();
-  if (!Object.hasOwn(next, file)) file = paths[0];
+  if (!Object.hasOwn(next, file)) file = projectPaths(next)[0] ?? paths[0];
   save();
 }
 async function runAgent() {
@@ -314,7 +321,9 @@ async function runAgent() {
         }
         log('Запрошена генерация · ' + builders[chosen].label + ' · попытка ' + number);
         render();
-        const payload = { name: project.name, task: prompt, files: candidate ?? project.files, diagnostics: report.filter(check => !check.ok).map(check => check.name + ': ' + check.detail) };
+        const current = candidate ?? project.files;
+        const files = Object.fromEntries(paths.filter(path => Object.hasOwn(current, path)).map(path => [path, current[path]]));
+        const payload = { name: project.name, task: prompt, files, diagnostics: report.filter(check => !check.ok).map(check => check.name + ': ' + check.detail) };
         const response = chosen === 'cloud' ? await cloudRequest(cloud.token, payload) : await engineRequest(connection, '/generate', payload, AbortSignal.timeout(95000));
         candidate = Object.fromEntries(paths.filter(path => typeof response.files?.[path] === 'string').map(path => [path, response.files[path]]));
         if (!candidate['index.html'] || !candidate['styles.css']) throw new Error('Модель не вернула оба исходных файла.');
@@ -329,7 +338,7 @@ async function runAgent() {
       logChecks(report);
       live.checks = report;
       if (report.every(check => check.ok)) {
-        writeFiles(candidate, 'Перед запуском агента');
+        writeFiles({ ...project.files, ...candidate }, 'Перед запуском агента');
         log('Записаны файлы · ' + Object.keys(candidate).join(', '));
         live.progress = live.plan.length;
         if (section === 'Workspace') tab = 'preview';
@@ -351,7 +360,7 @@ async function runAgent() {
 }
 function exportProject() {
   if (!count()) return;
-  const blob = new Blob([zipSync(Object.fromEntries(Object.entries(project.files).map(([path, value]) => [path, strToU8(value)])))], { type: 'application/zip' });
+  const blob = new Blob([zipSync(Object.fromEntries(projectPaths(project.files).map(path => [path, strToU8(project.files[path])])))], { type: 'application/zip' });
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
   anchor.href = url;
@@ -365,8 +374,9 @@ app.addEventListener('click', event => {
   if (!target) return;
   const { nav: next, action, tab: nextTab, file: nextFile, bottom: nextBottom, open, snapshot } = target.dataset;
   if (!next && !action && !nextTab && !nextFile && !nextBottom && !open) return;
-  if (action === 'new') { app.querySelector('dialog').showModal(); return; }
-  if (action === 'close') { app.querySelector('dialog').close(); return; }
+  if (action === 'new') { app.querySelector('#project-dialog').showModal(); return; }
+  if (action === 'new-file') { app.querySelector('#file-dialog').showModal(); return; }
+  if (action === 'close') { target.closest('dialog')?.close(); return; }
   if (action === 'export') { exportProject(); return; }
   if (action === 'test') { void runTests(); return; }
   if (action === 'menu') drawer = !drawer;
@@ -379,7 +389,7 @@ app.addEventListener('click', event => {
   if (action?.startsWith('model-')) { builder = action.slice(6); section = 'Workspace'; }
   if (open) {
     project = data.projects.find(item => item.id === open);
-    section = 'Workspace'; tab = 'editor'; file = paths[0]; transient = []; task = '';
+    section = 'Workspace'; tab = 'editor'; file = projectPaths(project.files)[0] ?? paths[0]; transient = []; task = '';
     save();
   }
   if (action === 'restore') {
@@ -399,6 +409,20 @@ app.addEventListener('change', event => {
 });
 app.addEventListener('submit', async event => {
   event.preventDefault();
+  if (event.target.id === 'file-form') {
+    if (running) return;
+    const input = app.querySelector('#file-name');
+    try {
+      const next = addProjectFile(project.files, input.value);
+      writeFiles(next.files, 'Перед добавлением ' + next.path);
+      file = next.path;
+      tab = 'editor';
+      render();
+    } catch (error) {
+      app.querySelector('#file-error').textContent = error.message;
+    }
+    return;
+  }
   if (event.target.id === 'task-form') { void runAgent(); return; }
   if (event.target.id === 'agent-plan-form') {
     try { agentPlan = planAgents(agentTask); } catch (error) { agentPlan = { steps: [{ agent: 'master', action: error.message, status: 'blocked' }] }; }
