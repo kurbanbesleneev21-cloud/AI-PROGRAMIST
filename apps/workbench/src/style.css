@@ -126,6 +126,7 @@ nav { display: grid; gap: 4px; }
 .plan li svg { width: 13px; }
 .task-form { display: flex; flex-direction: column; gap: 8px; margin-top: 13px; }
 .task-form label { font-size: 9px; font-weight: 800; color: var(--subtle); letter-spacing: .11em; }
+.run-error { color: var(--red); font-size: 11px; line-height: 1.5; overflow-wrap: anywhere; }
 textarea, input, select { width: 100%; max-width: 100%; padding: 9px; border-radius: 7px; border: 1px solid #303246; color: #dbe0f2; background: #0f1018; }
 .task-form textarea { min-height: 98px; resize: vertical; font-size: 11px; line-height: 1.52; }
 .task-form select { font-size: 11px; min-height: 33px; padding: 0 7px; }
@@ -212,3 +213,4 @@ dialog::backdrop { background: #05050ac9; }
   .tools button { padding: 0 8px; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; } }
+

@@ -20,3 +20,20 @@ export async function engineRequest(connection, route, body, signal) {
   if (!response.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'Запрос отклонён (' + response.status + ').');
   return data;
 }
+
+export async function cloudRequest(token, payload) {
+  const response = await fetch('/api/generate', {
+    method: payload ? 'POST' : 'GET',
+    headers: { ...(token ? { Authorization: 'Bearer ' + token } : {}), ...(payload ? { 'Content-Type': 'application/json' } : {}) },
+    body: payload ? JSON.stringify(payload) : undefined,
+    signal: AbortSignal.timeout(payload ? 53_000 : 10_000),
+    redirect: 'error',
+  });
+  if (!response.headers.get('Content-Type')?.includes('application/json')) {
+    throw new Error('На этом адресе нет облачного API TITAN. Доступен Web Builder.');
+  }
+  const data = await response.json();
+  if (!response.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'Модель не ответила (' + response.status + ').');
+  return data;
+}
+

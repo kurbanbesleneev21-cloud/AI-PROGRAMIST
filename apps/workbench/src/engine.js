@@ -44,11 +44,19 @@ h1 { margin: 0.4em 0; line-height: 0.98; font-size: clamp(2.7rem, 9vw, 6rem); le
 export const defaultTask = 'Создай лендинг для студии дизайна. Заголовок: Делаем сложное простым. Цвет: фиолетовый. Кнопка: Обсудить проект.';
 export const builders = {
   template: { label: 'Web Builder', summary: 'Локальный шаблон HTML/CSS', detail: 'Работает в браузере по шаблону. Понимает поля «Заголовок:», «Описание:», «Цвет:», «Кнопка:» и «Контакты:».' },
+  cloud: { label: 'NEURO CORE · облачные модели', summary: 'Генерация HTML/CSS через Vercel', detail: 'Использует подключённых поставщиков. В Settings вводится токен TITAN, ключи моделей находятся на сервере.' },
   ollama: { label: 'Ollama · Qwen Coder', summary: 'Подключаемая языковая модель', detail: 'Генерирует HTML и CSS через ваш сервер TITAN Engine.' },
 };
 
 function flat(node) {
-  return [node, ...(node.childNodes ?? []).flatMap(flat)];
+  const result = [];
+  const pending = [node];
+  while (pending.length) {
+    const current = pending.pop();
+    result.push(current);
+    for (let i = (current.childNodes?.length ?? 0) - 1; i >= 0; i--) pending.push(current.childNodes[i]);
+  }
+  return result;
 }
 
 const blockedTags = new Set(['script', 'iframe', 'frame', 'object', 'embed', 'base', 'form', 'svg', 'template', 'portal', 'fencedframe']);
@@ -63,6 +71,8 @@ function localAttribute(node, name, value) {
 const forbiddenNode = node => blockedTags.has(node.tagName) ||
   node.tagName === 'meta' && node.attrs?.some(attribute => attribute.name === 'http-equiv');
 
+const remoteCss = value => /\\|@import\b|\b(?:url|(?:-webkit-)?image-set|image|src)\s*\(/i.test(value);
+
 export function validate(files) {
   const html = files['index.html'] ?? '';
   const css = files['styles.css'] ?? '';
@@ -73,7 +83,10 @@ export function validate(files) {
   const contents = node => flat(node).filter(item => item.nodeName === '#text').map(item => item.value).join('').trim();
   const ids = nodes.map(node => attr(node, 'id')).filter(Boolean);
   const broken = tags('a').map(node => attr(node, 'href')).filter(href => href?.startsWith('#') && href.length > 1 && !ids.includes(href.slice(1)));
-  const unsafe = nodes.some(node => forbiddenNode(node) || node.attrs?.some(attribute => !localAttribute(node, attribute.name, attribute.value)));
+  const unsafe = nodes.some(node => forbiddenNode(node) ||
+    node.tagName === 'style' && remoteCss(contents(node)) ||
+    node.attrs?.some(attribute => !localAttribute(node, attribute.name, attribute.value) ||
+      attribute.name === 'style' && remoteCss(attribute.value)));
   const cssBalanced = (css.match(/\{/g) ?? []).length === (css.match(/\}/g) ?? []).length;
   return [
     { name: 'HTML разбирается без ошибок', ok: Boolean(html.trim()) && !errors.length, detail: errors.slice(0, 5).join(', ') || 'Разметка прочитана HTML-парсером' },
@@ -81,7 +94,7 @@ export function validate(files) {
     { name: 'У страницы есть main и один h1', ok: tags('main').length === 1 && tags('h1').length === 1 && Boolean(contents(tags('h1')[0])), detail: 'Ориентир и заголовок первого уровня' },
     { name: 'Таблица стилей подключена', ok: tags('link').some(node => attr(node, 'rel') === 'stylesheet' && attr(node, 'href') === 'styles.css') && cssBalanced && Boolean(css.trim()), detail: 'Проверены ссылка, наличие стилей и баланс скобок' },
     { name: 'Якорные ссылки ведут к разделам', ok: !broken.length && new Set(ids).size === ids.length, detail: broken.length ? broken.join(', ') : 'Проверены цели ссылок и уникальность ID' },
-    { name: 'Страница соответствует статическому режиму', ok: !unsafe && !/@import\b|url\s*\(/i.test(css), detail: 'Проверены активные элементы, обработчики событий и внешние ресурсы в CSS' },
+    { name: 'Страница соответствует статическому режиму', ok: !unsafe && !remoteCss(css), detail: 'Проверены активные элементы, обработчики событий и внешние ресурсы в CSS' },
   ];
 }
 
@@ -137,3 +150,4 @@ export function preview(files) {
   flat(tree).find(node => node.tagName === 'head').childNodes.unshift(...rules.childNodes);
   return serialize(tree);
 }
+

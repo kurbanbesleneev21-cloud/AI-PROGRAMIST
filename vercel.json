@@ -3,6 +3,7 @@
   "framework": "vite",
   "buildCommand": "npm run build",
   "outputDirectory": "apps/workbench/dist",
+  "functions": { "api/generate.js": { "maxDuration": 60 } },
   "headers": [
     { "source": "/(.*)", "headers": [
       { "key": "Referrer-Policy", "value": "no-referrer" },
@@ -11,3 +12,4 @@
     ] }
   ]
 }
+

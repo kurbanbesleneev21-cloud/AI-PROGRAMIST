@@ -2,7 +2,7 @@ import './style.css';
 import { createIcons, Activity, Archive, ArrowDownToLine, ArrowRight, Bot, Boxes, Check, ChevronDown, ChevronRight, CircleAlert, CircleCheck, CircleDot, Code2, Command, Cpu, Database, Eye, FileCode2, FileText, FlaskConical, Folder, FolderOpen, GitCompare, GitFork, Layers3, LayoutDashboard, PanelLeft, Play, Plus, RotateCcw, Save, Settings, SquareTerminal, Workflow, X } from 'lucide';
 import { zipSync, strToU8 } from 'fflate';
 import { builders, buildTemplate, defaultTask, paths, preview, starter } from './engine.js';
-import { engineRequest } from './settings.js';
+import { cloudRequest, engineRequest } from './settings.js';
 import { agentRoles, planAgents } from './agents.js';
 import { codingRuntimes } from './runtimes.js';
 
@@ -29,8 +29,9 @@ let bottom = 'terminal';
 let task = defaultTask;
 let agentTask = '';
 let agentPlan = null;
-let builder = 'cloud';
+let builder = 'template';
 let connection = { url: data.api || '/api', token: '' };
+let cloud = { token: '', providers: [], anonymous: false };
 let online = '';
 let drawer = false;
 let viewport = 'desktop';
@@ -128,8 +129,11 @@ function agentPanel() {
     '<div class="executor"><span>' + icon('Bot') + '</span><div><strong>Web Agent</strong><small>' + esc(builders[builder].summary) + '</small></div></div></div>' +
     '<div class="agent-section plan"><div class="agent-label"><span>ПЛАН ВЫПОЛНЕНИЯ</span>' + icon('CircleDot') + '</div>' +
     '<ol>' + phases.map((phase, index) => '<li class="' + (active && index < active.progress ? 'complete' : '') + '"><span>' + (active && index < active.progress ? icon('Check') : String(index + 1).padStart(2, '0')) + '</span>' + esc(phase) + '</li>').join('') + '</ol></div>' +
-    '<form id="task-form" class="task-form"><label for="brief">ЗАДАЧА АГЕНТУ</label><textarea required maxlength="2400" id="brief" placeholder="Опишите веб-проект…" ' + (running ? 'disabled' : '') + '>' + esc(task) + '</textarea><label class="sr-only" for="builder">Исполнитель</label><select id="builder" ' + (running ? 'disabled' : '') + '><option value="template">Web Builder · шаблон</option><option value="cloud" ' + (builder === 'cloud' ? 'selected' : '') + '>NEURO CORE · бесплатные модели</option><option value="ollama" ' + (builder === 'ollama' ? 'selected' : '') + '>Ollama · Qwen Coder</option></select>' +
-    '<button type="submit" class="primary run-button" ' + (running ? 'disabled' : '') + '>' + icon('Play') + (running ? 'Выполняется…' : 'Запустить агента') + icon('ArrowRight') + '</button></form></div></aside>';
+    '<form id="task-form" class="task-form"><label for="brief">ЗАДАЧА АГЕНТУ</label><textarea required maxlength="2400" id="brief" placeholder="Опишите веб-проект…" ' + (running ? 'disabled' : '') + '>' + esc(task) + '</textarea><label class="sr-only" for="builder">Исполнитель</label><select id="builder" ' + (running ? 'disabled' : '') + '><option value="template">Web Builder · шаблон</option><option value="cloud" ' + (builder === 'cloud' ? 'selected' : '') + '>NEURO CORE · облачные модели</option><option value="ollama" ' + (builder === 'ollama' ? 'selected' : '') + '>Ollama · Qwen Coder</option></select>' +
+    '<button type="submit" class="primary run-button" ' + (running ? 'disabled' : '') + '>' + icon('Play') + (running ? 'Выполняется…' : 'Запустить агента') + icon('ArrowRight') + '</button>' +
+    (active?.error ? '<p class="run-error" role="alert">' + esc(active.error) + '</p>' : '') +
+    (builder === 'cloud' && !cloud.token && !cloud.anonymous || builder === 'ollama' && !connection.token ? '<button type="button" class="secondary" data-nav="Settings">Настроить модель</button>' : '') +
+    '</form></div></aside>';
 }
 function reports() {
   const history = project.runs;
@@ -148,7 +152,8 @@ function pageContent() {
   if (section === 'Deployments') content = '<div class="detail-card"><span class="project-mark">' + icon('Archive') + '</span><h2>Пакет публикации</h2><p>Скачайте ZIP с исходниками выбранного веб-проекта. Статус публикации настраивается отдельно у хостинга.</p>' + button('export', 'Скачать ZIP', 'ArrowDownToLine', 'secondary', !count() ? 'disabled' : '') + '</div>';
   if (section === 'Testing') content = '<div class="subactions">' + button('test', 'Запустить тесты', 'Play', 'primary', running || !count() ? 'disabled' : '') + '</div>' + checksMarkup(latestChecks());
   if (section === 'Memory') content = '<h2>Снимки исходников · ' + esc(project.name) + '</h2>' + (project.snapshots.length ? '<div class="checks-list">' + project.snapshots.map((snapshot, index) => '<div class="check-row"><span>' + icon('Archive') + '</span><div><strong>' + esc(snapshot.reason) + '</strong><small>' + esc(showTime(snapshot.at)) + '</small></div>' + button('restore', 'Восстановить', 'RotateCcw', 'secondary', 'data-snapshot="' + index + '" ' + (running ? 'disabled' : '')) + '</div>').join('') + '</div>' : blank('Database', 'Снимков пока нет', 'Перед изменениями агент сохраняет предыдущую версию.')) + '<h2>Операции</h2>' + reports();
-  if (section === 'Settings') content = '<form id="settings-form" class="detail-card settings-card"><h2>Подключение Ollama</h2><p>Укажите адрес API сервера TITAN Engine. Токен хранится до перезагрузки страницы.</p><label for="api-address">Адрес API</label><input id="api-address" value="' + esc(connection.url) + '" placeholder="/api"><label for="api-token">Токен сервера TITAN</label><input id="api-token" type="password" autocomplete="off" value="' + esc(connection.token) + '" required><button type="submit" class="primary">' + icon('Activity') + 'Проверить подключение</button><p id="connection-result" role="status">' + esc(online ? 'Доступна модель ' + online : '') + '</p></form>';
+  if (section === 'Settings') content = '<form id="cloud-form" class="detail-card settings-card"><h2>Облачная генерация</h2><p>Токен доступа настроен в Vercel. Он действует в этой вкладке до перезагрузки.</p><label for="cloud-token">Токен облачной генерации TITAN</label><input id="cloud-token" type="password" autocomplete="off" maxlength="300" required><button type="submit" class="primary">Подключить облачную модель</button><p id="cloud-result" role="status">' + esc(cloud.providers.length ? 'Настроены ' + cloud.providers.map(item => item.id).join(', ') : '') + '</p></form>' +
+    '<form id="settings-form" class="detail-card settings-card"><h2>Подключение Ollama</h2><p>Укажите адрес API сервера TITAN Engine. Токен хранится до перезагрузки страницы.</p><label for="api-address">Адрес API</label><input id="api-address" value="' + esc(connection.url) + '" placeholder="/api"><label for="api-token">Токен сервера TITAN</label><input id="api-token" type="password" autocomplete="off" value="' + esc(connection.token) + '" required><button type="submit" class="primary">' + icon('Activity') + 'Проверить подключение</button><p id="connection-result" role="status">' + esc(online ? 'Доступна модель ' + online : '') + '</p></form>';
   return '<main class="subpage" id="main"><div class="subheading"><span class="project-mark">' + icon(nav.find(row => row[0] === section)[1]) + '</span><h1>' + esc(section) + '</h1></div>' + content + '</main>';
 }
 
@@ -286,24 +291,12 @@ function writeFiles(next, reason) {
   if (!Object.hasOwn(next, file)) file = paths[0];
   save();
 }
-async function cloudGenerate(payload) {
-  const response = await fetch('/api/generate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload), signal: AbortSignal.timeout(110000) });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.detail || 'Облачная модель недоступна.');
-  return data;
-}
 async function runAgent() {
   if (running || !task.trim()) return;
   const prompt = task.trim();
-  // On static Vercel deployments Ollama is not available without a separate API.
-  // Keep the user productive with the offline builder instead of failing.
-  const chosen = builder === 'ollama' && !connection.token ? 'cloud' : builder;
-  if (chosen !== builder) {
-    builder = 'cloud';
-    transient.push({ time: now(), message: 'Ollama не подключена. Переключено на облачные модели NEURO CORE.' });
-  }
+  const chosen = builder;
   const plan = ['Изучить задачу и исходники', 'Подготовить HTML и CSS', 'Записать и проверить файлы'];
-  beginRun(chosen === 'template' ? 'Web Builder · шаблон' : 'Web Agent · Ollama', plan);
+  beginRun(chosen === 'template' ? 'Web Builder · шаблон' : builders[chosen].label, plan);
   try {
     let candidate;
     let report = [];
@@ -314,14 +307,19 @@ async function runAgent() {
         candidate = buildTemplate(project.name, prompt, count() ? project.files : null);
       } else {
         if (chosen === 'ollama' && !connection.token) throw new Error('Откройте Settings и подключите сервер TITAN Engine.');
-        log('Запрошена генерация у Ollama · попытка ' + number);
+        if (chosen === 'cloud' && !cloud.token && !cloud.anonymous) {
+          const status = await cloudRequest('');
+          if (!status.anonymous) throw new Error('Подключите облачную модель в Settings или выберите Web Builder.');
+          cloud = { token: '', providers: status.providers, anonymous: true };
+        }
+        log('Запрошена генерация · ' + builders[chosen].label + ' · попытка ' + number);
         render();
         const payload = { name: project.name, task: prompt, files: candidate ?? project.files, diagnostics: report.filter(check => !check.ok).map(check => check.name + ': ' + check.detail) };
-        const response = chosen === 'cloud' ? await cloudGenerate(payload) : await engineRequest(connection, '/generate', payload, AbortSignal.timeout(95000));
+        const response = chosen === 'cloud' ? await cloudRequest(cloud.token, payload) : await engineRequest(connection, '/generate', payload, AbortSignal.timeout(95000));
         candidate = Object.fromEntries(paths.filter(path => typeof response.files?.[path] === 'string').map(path => [path, response.files[path]]));
         if (!candidate['index.html'] || !candidate['styles.css']) throw new Error('Модель не вернула оба исходных файла.');
-        live.plan = response.plan?.slice(0, 5) ?? plan;
-        log('Получены исходники от модели ' + response.model);
+        live.plan = response.plan?.length ? response.plan.slice(0, 5) : plan;
+        log('Получены исходники от модели ' + response.model + (response.provider ? ' · ' + response.provider : ''));
         if (Number.isInteger(response.inputTokens) && Number.isInteger(response.outputTokens)) log('Токены · ' + response.inputTokens + ' вход / ' + response.outputTokens + ' выход');
       }
       live.progress = Math.min(2, live.plan.length);
@@ -346,7 +344,8 @@ async function runAgent() {
     }
   } catch (error) {
     live.failed = true;
-    log(error.message);
+    live.error = error.name === 'TimeoutError' ? 'Истекло время ожидания модели. Повторите попытку.' : error.message;
+    log(live.error);
     if (section === 'Workspace') bottom = 'logs';
   } finally { finishRun(); }
 }
@@ -424,6 +423,22 @@ app.addEventListener('submit', async event => {
       connection = submitted; data.api = submitted.url; save(); render();
     } catch (error) { online = ''; output.textContent = error.message; }
   }
+  if (event.target.id === 'cloud-form') {
+    const token = app.querySelector('#cloud-token').value.trim();
+    const output = app.querySelector('#cloud-result');
+    output.textContent = 'Проверяю доступ…';
+    try {
+      const response = await cloudRequest(token);
+      if (!response.configured) throw new Error('Облачная генерация пока не настроена в Vercel.');
+      if (!response.authorized) throw new Error('Токен доступа TITAN неверный.');
+      cloud = { token, providers: response.providers, anonymous: response.anonymous };
+      builder = 'cloud';
+      render();
+    } catch (error) {
+      output.textContent = error.message;
+    }
+  }
 });
 
 render();
+
