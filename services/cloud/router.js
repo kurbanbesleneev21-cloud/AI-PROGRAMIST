@@ -16,12 +16,16 @@ export function providers(env) {
     { id: 'cerebras', key: env.CEREBRAS_API_KEY, url: 'https://api.cerebras.ai/v1/chat/completions', model: 'gpt-oss-120b' },
     { id: 'openrouter', key: env.OPENROUTER_API_KEY, url: 'https://openrouter.ai/api/v1/chat/completions', model: 'openrouter/free' },
     { id: 'pollinations', key: env.POLLINATIONS_API_KEY, url: 'https://gen.pollinations.ai/v1/chat/completions', model: 'openai' },
-  ].filter(provider => typeof provider.key === 'string' && provider.key.trim());
+  ].filter(provider => typeof provider.key === 'string' && provider.key.trim()).concat(
+    env.TITAN_PRIVATE_POLLINATIONS === '1' ? [legacyProvider()] : [],
+  );
 }
 
+const legacyProvider = () => ({ id: 'pollinations-legacy', url: 'https://text.pollinations.ai/openai', model: 'openai' });
+
 export function anonymousProviders(env) {
-  if (env.TITAN_ANONYMOUS_POLLINATIONS !== '1') return [];
-  return [{ id: 'pollinations-anonymous', url: 'https://text.pollinations.ai/openai', model: 'openai' }];
+  if (env.VERCEL_ENV === 'production' || env.TITAN_ANONYMOUS_POLLINATIONS !== '1') return [];
+  return [legacyProvider()];
 }
 
 export function parseJob(body) {

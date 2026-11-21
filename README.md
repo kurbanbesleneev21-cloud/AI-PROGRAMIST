@@ -21,7 +21,7 @@ npm run dev
 
 ## Облачная генерация на Vercel
 
-На Vercel можно выбрать **NEURO CORE · облачные модели**. Когда в проекте задано `TITAN_ANONYMOUS_POLLINATIONS=1`, режим без токена обращается к legacy API Pollinations. Это внешний сервис с переменной доступностью и лимитами. Если модель не ответит, редактор покажет ошибку, а Web Builder можно выбрать вручную.
+На Vercel выберите **NEURO CORE · облачные модели**. В production требуется токен проекта `TITAN_CLOUD_TOKEN`. Если модель не ответит, редактор покажет ошибку, а Web Builder можно выбрать вручную.
 
 Для закрытого режима задайте `TITAN_CLOUD_TOKEN` (от 24 символов) и хотя бы один ключ провайдера в настройках Vercel. Токен оператора вводится в Settings и живёт только до перезагрузки вкладки. Ключи поставщиков задаются только на сервере.
 
@@ -31,15 +31,18 @@ npm run dev
 | Cerebras | `CEREBRAS_API_KEY`. Ограничения зависят от аккаунта. |
 | OpenRouter | `OPENROUTER_API_KEY`. Маршрут `openrouter/free` использует доступные бесплатные модели. |
 | Pollinations Gen API | `POLLINATIONS_API_KEY`. Новый адрес Gen API требует ключ и использует условия аккаунта. |
+| Pollinations Legacy | `TITAN_PRIVATE_POLLINATIONS=1`. Доступ через токен TITAN без отдельного ключа поставщика. Доступность и лимиты legacy API определяет Pollinations. |
 | Vercel AI Gateway | `TITAN_GATEWAY_ENABLED=1` и Vercel OIDC. До включения проверьте доступ модели, тариф и бюджет проекта. |
 
-Публичные запросы используют исключительно анонимный маршрут. Приватный маршрутизатор делает до трёх попыток в одном запросе. Интерфейс повторяет генерацию один раз, если полученные исходники не прошли проверки. Ограничения времени, объёма запросов и ответов применяются на сервере. В дополнение к локальному лимиту экземпляра ограничьте публичные POST-запросы на `/api/generate` через Vercel Firewall.
+Закрытый маршрутизатор делает до трёх попыток в одном запросе. Интерфейс повторяет генерацию один раз, если полученные исходники не прошли проверки. Ограничения времени, объёма запросов и ответов применяются на сервере. Vercel Firewall дополнительно ограничивает POST-запросы на `/api/generate`. Для локального или защищённого preview-теста можно включить `TITAN_ANONYMOUS_POLLINATIONS=1`. Production игнорирует это значение.
 
 Проверка живой генерации для разрешённого адреса
 
 ```sh
-TITAN_TEST_URL=https://your-project.vercel.app TITAN_CLOUD_TEST_ANONYMOUS=1 npm run test:browser -- tests/browser/cloud.spec.js
+TITAN_TEST_URL=https://your-project.vercel.app npm run test:browser -- tests/browser/cloud.spec.js
 ```
+
+Для живого прогона передайте операторский токен в переменной окружения `TITAN_CLOUD_TEST_TOKEN`. Для тестового режима без токена вместо неё можно установить `TITAN_CLOUD_TEST_ANONYMOUS=1`.
 
 ## Ollama и PostgreSQL
 

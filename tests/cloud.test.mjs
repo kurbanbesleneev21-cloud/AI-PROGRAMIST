@@ -38,10 +38,30 @@ test('public mode only sends uncredentialed requests to its dedicated provider',
     return answer();
   } });
   const health = await (await request()).json();
-  assert.deepEqual(health.providers.map(item => item.id), ['pollinations-anonymous']);
+  assert.deepEqual(health.providers.map(item => item.id), ['pollinations-legacy']);
   const response = await request('POST', JSON.stringify(job), { 'Content-Type': 'application/json' });
   assert.equal(response.status, 200);
-  assert.equal((await response.json()).provider, 'pollinations-anonymous');
+  assert.equal((await response.json()).provider, 'pollinations-legacy');
+});
+
+test('production ignores anonymous configuration and requires the TITAN token for legacy inference', async t => {
+  let requests = 0;
+  const request = await http(t, {
+    env: { VERCEL_ENV: 'production', TITAN_CLOUD_TOKEN: token, TITAN_PRIVATE_POLLINATIONS: '1', TITAN_ANONYMOUS_POLLINATIONS: '1' },
+    fetcher: async (url, options) => {
+      requests++;
+      assert.equal(url, 'https://text.pollinations.ai/openai');
+      assert.equal(options.headers.Authorization, undefined);
+      return answer();
+    },
+  });
+  const health = await (await request()).json();
+  assert.equal(health.configured, true);
+  assert.equal(health.anonymous, false);
+  assert.equal((await request('POST', JSON.stringify(job), { 'Content-Type': 'application/json' })).status, 401);
+  assert.equal(requests, 0);
+  assert.equal((await request('POST', JSON.stringify(job), { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' })).status, 200);
+  assert.equal(requests, 1);
 });
 
 test('cloud requires an operator token, rejects cross-origin and validates JSON before dispatch', async t => {
